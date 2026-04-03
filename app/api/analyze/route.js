@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
+import { supabase } from "@/lib/supabase";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
@@ -71,20 +72,44 @@ export async function POST(req) {
     }
 
     if (!rawContent) {
-      return NextResponse.json(simpleHeuristic(text), { status: 200 });
+      const result = simpleHeuristic(text);
+      await insertReport(result, text);
+      return NextResponse.json(result, { status: 200 });
     }
 
     try {
       const parsed = JSON.parse(rawContent);
       const sanitized = sanitize(parsed, text);
+      await insertReport(sanitized, text);
       return NextResponse.json(sanitized);
     } catch (parseError) {
       console.error("JSON Parse failed, AI returned:", rawContent);
-      return NextResponse.json(simpleHeuristic(text), { status: 200 });
+      const result = simpleHeuristic(text);
+      await insertReport(result, text);
+      return NextResponse.json(result, { status: 200 });
     }
   } catch (error) {
     console.error("Groq analyze error:", error);
     return NextResponse.json(simpleHeuristic(""), { status: 500 });
+  }
+}
+
+async function insertReport(data, raw) {
+  if (!raw || !raw.trim()) return;
+  try {
+    const { error } = await supabase.from('reports').insert([
+      {
+        raw,
+        category: data.category,
+        location: data.location,
+        severity: data.severity,
+      }
+    ]);
+    if (error) {
+      console.error("Supabase insert error:", error);
+    }
+  } catch (err) {
+    console.error("Error inserting to supabase:", err);
   }
 }
 

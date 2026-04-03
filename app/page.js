@@ -1,11 +1,26 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Zap, Droplets, Wifi, Send, Activity, MapPin } from 'lucide-react';
 
 export default function Home() {
   const [reports, setReports] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    async function fetchReports() {
+      try {
+        const res = await fetch('/api/reports');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) setReports(data);
+        }
+      } catch (err) {
+        console.error("Failed to fetch initial reports:", err);
+      }
+    }
+    fetchReports();
+  }, []);
 
   const stats = {
     Water: reports.filter(r => r.category === 'Water').length,
