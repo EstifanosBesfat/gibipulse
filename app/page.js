@@ -1,168 +1,93 @@
 "use client";
-
-import { useMemo, useState } from "react";
-import { Activity, Droplets, Radio, Send, Wifi, Zap } from "lucide-react";
-
-const severityStyles = {
-  High: "bg-red-500/20 text-red-200 border-red-400/40",
-  Medium: "bg-amber-500/20 text-amber-200 border-amber-400/40",
-  Low: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
-};
-
-const categoryIcon = {
-  Water: Droplets,
-  Electricity: Zap,
-  Internet: Wifi,
-  Other: Activity,
-};
+import { useState } from 'react';
+import { Zap, Droplets, Wifi, Send, Activity, MapPin } from 'lucide-react';
 
 export default function Home() {
-  const [text, setText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [reports, setReports] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const stats = useMemo(() => {
-    return reports.reduce(
-      (acc, report) => {
-        const cat = report.category;
-        if (cat === "Water") acc.water += 1;
-        if (cat === "Electricity") acc.electricity += 1;
-        if (cat === "Internet") acc.internet += 1;
-        return acc;
-      },
-      { water: 0, electricity: 0, internet: 0 },
-    );
-  }, [reports]);
+  const stats = {
+    Water: reports.filter(r => r.category === 'Water').length,
+    Electricity: reports.filter(r => r.category === 'Electricity').length,
+    Internet: reports.filter(r => r.category === 'Internet').length,
+  };
 
-  const handleSubmit = async () => {
-    if (!text.trim()) return;
-    setSubmitting(true);
+  const submitPulse = async () => {
+    if (!input.trim()) return;
+    setLoading(true);
     try {
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: input }),
       });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(errorText || 'Request failed');
+      }
+
       const data = await res.json();
-
-      const newReport = {
-        id: crypto.randomUUID(),
-        text,
-        category: data.category ?? "Other",
-        location: data.location ?? "Library",
-        severity: data.severity ?? "Medium",
-        timestamp: new Date().toISOString(),
-      };
-
-      setReports((prev) => [newReport, ...prev]);
-      setText("");
+      setReports([{ ...data, raw: input, id: crypto.randomUUID?.() || Date.now() }, ...reports]);
+      setInput("");
     } catch (err) {
-      console.error("Submit error", err);
+      console.error('Submit error', err);
+      alert('Failed to classify. Please try again.');
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl font-black tracking-tight text-blue-400">
-              GIBIPULSE
-            </span>
-            <span className="rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs uppercase tracking-wide text-slate-300">
-              Live Campus Status
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-emerald-300">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            Real-time sync
-          </div>
-        </header>
+    <div className="min-h-screen bg-slate-950 text-white p-8 font-sans">
+      <header className="flex justify-between items-center mb-12 border-b border-slate-800 pb-6">
+        <h1 className="text-4xl font-black italic text-blue-500">GIBI<span className="text-white">PULSE</span></h1>
+        <span className="bg-emerald-500/10 text-emerald-400 px-4 py-1 rounded-full text-xs font-bold animate-pulse ring-1 ring-emerald-500/50">● BDU LIVE NODE</span>
+      </header>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Student Portal */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl shadow-blue-500/10">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                  Student Portal
-                </p>
-                <h2 className="text-xl font-semibold text-slate-50">
-                  Drop your pulse
-                </h2>
-              </div>
-              <Radio className="h-6 w-6 text-blue-400" />
-            </div>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="e.g., Mabrat is gone again in Abdisa dorm, room 3B..."
-              className="h-56 w-full rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
-            />
-            <button
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:bg-blue-500/50"
-            >
-              <Send className="h-4 w-4" />
-              {submitting ? "Analyzing..." : "Submit Pulse"}
-            </button>
-            <p className="mt-3 text-xs text-slate-500">
-              Prototype stores pulses in-memory for sub-second latency. Do not
-              refresh.
-            </p>
+      <div className="grid lg:grid-cols-12 gap-10">
+        {/* INPUT SECTION */}
+        <div className="lg:col-span-4 bg-slate-900/50 p-6 rounded-3xl border border-slate-800">
+          <h2 className="text-xl font-bold mb-4 italic">Drop Your Pulse</h2>
+          <textarea 
+            className="w-full h-40 bg-slate-950 border border-slate-800 rounded-2xl p-4 focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+            placeholder="e.g. Abdisa aga wuha tefa..."
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+          <button 
+            onClick={submitPulse}
+            className="w-full mt-4 bg-blue-600 hover:bg-blue-500 py-4 rounded-2xl font-black transition-all shadow-lg shadow-blue-900/20"
+            disabled={loading}
+          >
+            {loading ? "AI ANALYZING..." : "SEND PULSE →"}
+          </button>
+        </div>
+
+        {/* DASHBOARD SECTION */}
+        <div className="lg:col-span-8 space-y-6">
+          <div className="grid grid-cols-3 gap-4 text-center">
+            <StatCard label="Water" count={stats.Water} icon={Droplets} />
+            <StatCard label="Electricity" count={stats.Electricity} icon={Zap} />
+            <StatCard label="Internet" count={stats.Internet} icon={Wifi} />
           </div>
 
-          {/* Admin Dashboard */}
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <StatCard
-                label="Water"
-                count={stats.water}
-                icon={Droplets}
-                accent="text-blue-300"
-                border="border-blue-500/30"
-              />
-              <StatCard
-                label="Electricity"
-                count={stats.electricity}
-                icon={Zap}
-                accent="text-red-300"
-                border="border-red-500/30"
-              />
-              <StatCard
-                label="Internet"
-                count={stats.internet}
-                icon={Wifi}
-                accent="text-emerald-300"
-                border="border-emerald-500/30"
-              />
-            </div>
-
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                    Live Maintenance Feed
-                  </p>
-                  <h3 className="text-lg font-semibold text-slate-50">
-                    Real-time reports
-                  </h3>
-                </div>
-              </div>
-              <div className="flex flex-col gap-3">
-                {reports.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-6 text-center text-sm text-slate-500">
-                    No pulses yet. Submit a report to populate the feed.
+          <div className="bg-slate-900/50 rounded-3xl border border-slate-800 overflow-hidden">
+            <div className="p-4 bg-slate-800/50 border-b border-slate-800 font-bold text-xs uppercase tracking-widest text-slate-400">Live Feed</div>
+            <div className="max-h-[400px] overflow-y-auto divide-y divide-slate-800">
+              {reports.map(r => (
+                <div key={r.id} className="p-5 flex justify-between items-center hover:bg-slate-800/30">
+                  <div>
+                    <div className="flex gap-2 items-center mb-1">
+                       <MapPin className="w-3 h-3 text-blue-400" />
+                       <span className="font-bold text-sm uppercase italic">{r.location}</span>
+                    </div>
+                    <p className="text-slate-400 text-sm italic">"{r.raw}"</p>
                   </div>
-                ) : (
-                  reports.map((report) => (
-                    <ReportCard key={report.id} report={report} />
-                  ))
-                )}
-              </div>
+                  <span className={`text-[10px] font-black px-3 py-1 rounded bg-slate-950 border ${r.severity === 'High' ? 'text-red-500 border-red-500/30' : 'text-blue-400 border-blue-400/30'}`}>{r.category}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -171,55 +96,12 @@ export default function Home() {
   );
 }
 
-function StatCard({ label, count, icon: Icon, accent, border }) {
-  const isActive = count > 0;
+function StatCard({ label, count, icon: Icon }) {
   return (
-    <div
-      className={`rounded-xl border ${isActive ? border : "border-slate-800"} ${
-        isActive ? "bg-slate-800" : "bg-slate-900/80"
-      } px-4 py-3 shadow-lg shadow-black/20 transition-all duration-500`}
-    >
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-            {label}
-          </p>
-          <p className="text-2xl font-bold text-slate-50">{count}</p>
-        </div>
-        <Icon className={`h-6 w-6 ${accent}`} />
-      </div>
-    </div>
-  );
-}
-
-function ReportCard({ report }) {
-  const Icon = categoryIcon[report.category] ?? Activity;
-  const severityClass = severityStyles[report.severity] ?? severityStyles.Medium;
-
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm text-slate-300">
-          <Icon className="h-4 w-4 text-blue-300" />
-          <span className="font-semibold text-slate-100">
-            {report.location}
-          </span>
-          <span className="text-slate-500">•</span>
-          <span className="text-slate-400">{report.category}</span>
-        </div>
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold ${severityClass}`}
-        >
-          {report.severity}
-        </span>
-      </div>
-      <p className="mt-3 text-sm text-slate-100">{report.text}</p>
-      <p className="mt-2 text-xs text-slate-500">
-        {new Date(report.timestamp).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
-      </p>
+    <div className="bg-slate-900 border border-slate-800 p-6 rounded-3xl shadow-xl">
+      <Icon className="mx-auto mb-2 text-blue-400 w-5 h-5" />
+      <p className="text-3xl font-black">{count}</p>
+      <p className="text-[10px] font-bold text-slate-500 uppercase">{label}</p>
     </div>
   );
 }

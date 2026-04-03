@@ -14,27 +14,28 @@ const ALLOWED_LOCATIONS = [
 const ALLOWED_SEVERITIES = ["High", "Medium", "Low"];
 
 const SYSTEM_PROMPT = `
-You are the GibiPulse AI for Bahir Dar University.
-Your goal: Turn messy student reports into structured JSON data.
+You are an intelligent classification AI for the GibiPulse issue reporting system at Bahir Dar University.
+Your primary task is to intelligently classify and extract structured information from messy, multilingual student reports (English, Amharic, slang).
 
-MAPPING RULES:
-- CATEGORY: Choose from ["Water", "Electricity", "Internet", "Other"].
-- LOCATION: Choose from ["Abdisa Aga Dorm", "Guna Dorm", "Main Cafe", "Library", "Shop"].
-- SEVERITY: "High" (dangerous/total outage), "Medium" (annoying/recurring), "Low" (minor).
+Rules for Extraction:
+1. CATEGORY: Must be exactly one of: ["Water", "Electricity", "Internet", "Other"].
+   - Electricity clues: "mabrat", "power", "light", "tefa" (went off/out), "ibza", "charger".
+   - Water clues: "wuha", "pipe", "bombo", "shower", "leak", "tseda".
+   - Internet clues: "net", "wifi", "connection", "slow", "network".
+2. LOCATION: Must be exactly one of: ["Abdisa Aga Dorm", "Guna Dorm", "Main Cafe", "Library", "Shop"].
+   - "abdisa", "aga", "abdis" -> Abdisa Aga Dorm.
+   - "guna" -> Guna Dorm.
+   - "cafe", "cafeteria", "food" -> Main Cafe.
+   - "suq", "shop" -> Shop.
+   - "library", "lib" -> Library.
+3. SEVERITY: Must be exactly one of: ["High", "Medium", "Low"].
+   - "High": Dangerous issues, total complete outages, flooding, fire, severe structural damage.
+   - "Medium": Recurring problems, significant inconvenience, partial outages (e.g., wifi very slow, one pipe broken).
+   - "Low": Minor inconveniences, easily ignorable issues.
 
-AMHARIC/SLANG TRANSLATIONS:
-- "Mabrat", "Met", "Power", "Light", "Tefa" -> Electricity
-- "Wuha", "Pipe", "Bombo", "Shower", "Leak" -> Water
-- "Net", "Wifi", "Connection", "Is dead" -> Internet
-
-LOCATION CLUES:
-- "Abdisa", "Aga", "Abdis" -> Abdisa Aga Dorm
-- "Guna" -> Guna Dorm
-- "Suq", "Shop" -> Shop
-- "Cafe" -> Main Cafe
-
-You MUST return ONLY a raw JSON object. No conversation. No markdown blocks.
-Example Output: {"category": "Electricity", "location": "Abdisa Aga Dorm", "severity": "High"}
+You must output ONLY a valid JSON object. No explanations, no markdown formatting.
+Expected JSON format:
+{"category": "Value", "location": "Value", "severity": "Value"}
 `;
 
 export async function POST(req) {
@@ -49,9 +50,10 @@ export async function POST(req) {
     }
 
     const completion = await groq.chat.completions.create({
-      model: "llama3-70b-8192",
+      model: "llama-3.3-70b-versatile",
       temperature: 0,
-      max_tokens: 80,
+      max_tokens: 150,
+      response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: text },
@@ -59,7 +61,18 @@ export async function POST(req) {
     });
 
     let rawContent = completion.choices?.[0]?.message?.content?.trim() ?? "";
-    rawContent = rawContent.replace(/```json/gi, "").replace(/```/g, "").trim();
+    
+    // Robust extraction of JSON object from markdown or mixed text
+    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      rawContent = jsonMatch[0];
+    } else {
+      rawContent = rawContent.replace(/```json/gi, "").replace(/```/g, "").trim();
+    }
+
+    if (!rawContent) {
+      return NextResponse.json(simpleHeuristic(text), { status: 200 });
+    }
 
     try {
       const parsed = JSON.parse(rawContent);
@@ -67,16 +80,16 @@ export async function POST(req) {
       return NextResponse.json(sanitized);
     } catch (parseError) {
       console.error("JSON Parse failed, AI returned:", rawContent);
-      return NextResponse.json(simpleHeuristic(text));
+      return NextResponse.json(simpleHeuristic(text), { status: 200 });
     }
   } catch (error) {
     console.error("Groq analyze error:", error);
-    return NextResponse.json(simpleHeuristic(""));
+    return NextResponse.json(simpleHeuristic(""), { status: 500 });
   }
 }
 
 function sanitize(parsed, text) {
-  const t = text.toLowerCase();
+  const t = (text || "").toLowerCase();
   const category = ALLOWED_CATEGORIES.includes(parsed.category)
     ? parsed.category
     : pickCategory(t);
@@ -89,9 +102,8 @@ function sanitize(parsed, text) {
   return { category, location, severity };
 }
 
-// Emergency backup if AI is offline or misses
 function simpleHeuristic(text) {
-  const t = text.toLowerCase();
+  const t = (text || "").toLowerCase();
   return {
     category: pickCategory(t),
     location: pickLocation(t),
