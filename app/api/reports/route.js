@@ -6,6 +6,7 @@ export async function GET() {
     const { data: reports, error } = await supabase
       .from('reports')
       .select('*')
+      .eq('status', 'open')
       .order('created_at', { ascending: false })
       .limit(50); // Fetch the latest 50 reports to keep dashboard snappy
 
